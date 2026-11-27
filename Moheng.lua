@@ -1,4 +1,4 @@
--- MoHeng VX Alien Gun Assist v1.5 (ASCII source, Chinese UI, compact mode, experimental)
+-- MoHeng VX Alien Gun Assist v1.6 (ASCII source, Chinese UI, compact mode, experimental)
 -- Steal An Egg | run alongside Venyx/VX | Delta iOS
 -- VX alone controls teleport/intercept/steal. This ONLY activates your real Alien Gun.
 -- No Venyx private integration: TP mode uses movement to infer an interception.
@@ -200,11 +200,14 @@ local function fireOnce(target)
     app.firing = false
 end
 
--- Touch-friendly overlay: ON/OFF, strict VX-teleport mode, and stop.
+-- MoHeng v1.6 visual refresh. This replaces ONLY the overlay, not the steal/shot logic.
+-- All Chinese UI text below is converted to ASCII-safe byte escapes when saved.
+local TweenService = game:GetService("TweenService")
 local gui = Instance.new("ScreenGui")
 gui.Name = "MoHeng_VX_GunAssist"
 gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
+gui.IgnoreGuiInset = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 local parent = lp:WaitForChild("PlayerGui")
 if type(gethui) == "function" then
     local ok, value = pcall(gethui)
@@ -213,128 +216,274 @@ end
 local attached = pcall(function() gui.Parent = parent end)
 if not attached then gui.Parent = lp:WaitForChild("PlayerGui") end
 
-local frame = Instance.new("Frame")
-frame.Size = UDim2.fromOffset(274, 139)
-frame.Position = UDim2.new(0, 15, 0.38, 0)
-frame.BackgroundColor3 = Color3.fromRGB(25, 29, 39)
-frame.BorderSizePixel = 0
-frame.Parent = gui
-Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 9)
-
-local title = Instance.new("TextLabel")
-title.Position = UDim2.fromOffset(8, 2)
-title.Size = UDim2.fromOffset(224, 27)
-title.BackgroundTransparency = 1
-title.Text = "\229\162\168\232\161\161\032\194\183\032\086\088\032\231\148\181\229\135\187\229\141\143\229\138\169\032\086\049\046\053"
-title.TextColor3 = Color3.new(1, 1, 1)
-title.TextSize = 14
-title.Font = Enum.Font.GothamBold
-title.Parent = frame
-
--- Tap the minus button to hide the big panel. The small square keeps running.
-local shrink = Instance.new("TextButton")
-shrink.Name = "Minimize"
-shrink.Position = UDim2.fromOffset(242, 4)
-shrink.Size = UDim2.fromOffset(25, 24)
-shrink.Text = "-"
-shrink.TextSize = 20
-shrink.Font = Enum.Font.GothamBold
-shrink.TextColor3 = Color3.new(1, 1, 1)
-shrink.BackgroundColor3 = Color3.fromRGB(57, 64, 82)
-shrink.ZIndex = 5
-shrink.Parent = frame
-Instance.new("UICorner", shrink).CornerRadius = UDim.new(0, 6)
-
--- Mini icon: a 48x48 square displaying the Chinese character Mo.
-local mini = Instance.new("TextButton")
-mini.Name = "MiniMo"
-mini.Position = frame.Position
-mini.Size = UDim2.fromOffset(48, 48)
-mini.Text = "\229\162\168"
-mini.Font = Enum.Font.GothamBold
-mini.TextSize = 25
-mini.TextColor3 = Color3.new(1, 1, 1)
-mini.BackgroundColor3 = Color3.fromRGB(57, 64, 82)
-mini.BorderSizePixel = 0
-mini.Visible = false
-mini.ZIndex = 10
-mini.Parent = gui
-Instance.new("UICorner", mini).CornerRadius = UDim.new(0, 10)
-
-local function paintMini()
-    mini.BackgroundColor3 = app.enabled and Color3.fromRGB(30, 133, 86)
-        or Color3.fromRGB(57, 64, 82)
+local COL = {
+    black = Color3.fromRGB(9, 12, 22),
+    panel = Color3.fromRGB(17, 22, 38),
+    card = Color3.fromRGB(25, 32, 52),
+    card2 = Color3.fromRGB(29, 39, 62),
+    stroke = Color3.fromRGB(62, 78, 105),
+    white = Color3.fromRGB(243, 249, 255),
+    muted = Color3.fromRGB(157, 177, 200),
+    cyan = Color3.fromRGB(64, 224, 242),
+    purple = Color3.fromRGB(162, 108, 255),
+    green = Color3.fromRGB(65, 228, 166),
+    red = Color3.fromRGB(238, 111, 130),
+}
+local function corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = obj
+    return c
+end
+local function stroke(obj, color, thickness, transparency)
+    local s = Instance.new("UIStroke")
+    s.Color = color
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0
+    s.Parent = obj
+    return s
+end
+local function label(parentObj, content, pos, size, font, fontSize, color)
+    local l = Instance.new("TextLabel")
+    l.BackgroundTransparency = 1
+    l.Position = pos
+    l.Size = size
+    l.Text = content
+    l.TextColor3 = color
+    l.Font = font
+    l.TextSize = fontSize
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.TextYAlignment = Enum.TextYAlignment.Center
+    l.BorderSizePixel = 0
+    l.ZIndex = 5
+    l.Parent = parentObj
+    return l
+end
+local function createButton(parentObj, name, content, pos, size, bg)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Position = pos
+    b.Size = size
+    b.BackgroundColor3 = bg
+    b.Text = content
+    b.TextColor3 = COL.white
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.AutoButtonColor = false
+    b.BorderSizePixel = 0
+    b.ZIndex = 8
+    b.Parent = parentObj
+    corner(b, 10)
+    return b
+end
+local function tint(b, color)
+    pcall(function()
+        TweenService:Create(b, TweenInfo.new(0.17, Enum.EasingStyle.Quad,
+            Enum.EasingDirection.Out), {BackgroundColor3 = color}):Play()
+    end)
 end
 
+local shadow = Instance.new("Frame")
+shadow.Name = "SoftShadow"
+shadow.Size = UDim2.fromOffset(310, 226)
+shadow.Position = UDim2.fromOffset(22, 205)
+shadow.BackgroundColor3 = COL.black
+shadow.BackgroundTransparency = 0.30
+shadow.BorderSizePixel = 0
+shadow.ZIndex = 1
+shadow.Parent = gui
+corner(shadow, 17)
+
+local frame = Instance.new("Frame")
+frame.Name = "Panel"
+frame.Size = UDim2.fromOffset(310, 226)
+frame.Position = UDim2.fromOffset(17, math.floor(
+    ((workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.Y) or 450) * 0.30))
+frame.BackgroundColor3 = COL.panel
+frame.BorderSizePixel = 0
+frame.ZIndex = 3
+frame.Parent = gui
+corner(frame, 17)
+stroke(frame, COL.stroke, 1, 0.24)
+
+local accent = Instance.new("Frame")
+accent.Name = "NeonLine"
+accent.Position = UDim2.fromOffset(17, 0)
+accent.Size = UDim2.fromOffset(276, 3)
+accent.BackgroundColor3 = COL.cyan
+accent.BorderSizePixel = 0
+accent.ZIndex = 4
+accent.Parent = frame
+corner(accent, 3)
+local gradient = Instance.new("UIGradient")
+gradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, COL.cyan),
+    ColorSequenceKeypoint.new(0.50, COL.purple),
+    ColorSequenceKeypoint.new(1, COL.cyan),
+})
+gradient.Parent = accent
+
+local emblem = Instance.new("Frame")
+emblem.Name = "BrandEmblem"
+emblem.Position = UDim2.fromOffset(15, 16)
+emblem.Size = UDim2.fromOffset(44, 44)
+emblem.BackgroundColor3 = COL.card2
+emblem.BorderSizePixel = 0
+emblem.ZIndex = 4
+emblem.Parent = frame
+corner(emblem, 12)
+stroke(emblem, COL.cyan, 1.3, 0.14)
+local emblemText = label(emblem, "\229\162\168", UDim2.fromScale(0, 0),
+    UDim2.fromScale(1, 1), Enum.Font.GothamBold, 25, COL.cyan)
+emblemText.TextXAlignment = Enum.TextXAlignment.Center
+
+label(frame, "MOHENG  /  VX", UDim2.fromOffset(70, 18),
+    UDim2.fromOffset(158, 19), Enum.Font.GothamBold, 16, COL.white)
+label(frame, "ALIEN GUN  \226\128\162  V1.6", UDim2.fromOffset(70, 39),
+    UDim2.fromOffset(158, 16), Enum.Font.Gotham, 10, COL.muted)
+
+local shrink = createButton(frame, "Minimize", "\226\136\146",
+    UDim2.fromOffset(243, 18), UDim2.fromOffset(24, 27), COL.card2)
+shrink.TextSize = 21
+local close = createButton(frame, "Close", "\195\151",
+    UDim2.fromOffset(274, 18), UDim2.fromOffset(24, 27), COL.card2)
+close.TextSize = 20
+
+local line = Instance.new("Frame")
+line.Size = UDim2.fromOffset(280, 1)
+line.Position = UDim2.fromOffset(15, 73)
+line.BackgroundColor3 = COL.stroke
+line.BackgroundTransparency = 0.54
+line.BorderSizePixel = 0
+line.ZIndex = 4
+line.Parent = frame
+
+local card = Instance.new("Frame")
+card.Name = "StatusCard"
+card.Position = UDim2.fromOffset(15, 85)
+card.Size = UDim2.fromOffset(280, 60)
+card.BackgroundColor3 = COL.card
+card.BorderSizePixel = 0
+card.ZIndex = 4
+card.Parent = frame
+corner(card, 11)
+stroke(card, COL.stroke, 1, 0.66)
+
+local dot = Instance.new("Frame")
+dot.Name = "StatusDot"
+dot.Position = UDim2.fromOffset(13, 12)
+dot.Size = UDim2.fromOffset(8, 8)
+dot.BackgroundColor3 = COL.muted
+dot.BorderSizePixel = 0
+dot.ZIndex = 6
+dot.Parent = card
+corner(dot, 8)
+label(card, "\232\191\144\232\161\140\231\138\182\230\128\129  /  STATUS", UDim2.fromOffset(27, 8),
+    UDim2.fromOffset(225, 17), Enum.Font.GothamBold, 10, COL.muted)
+local statusLabel = label(card, app.status, UDim2.fromOffset(13, 25),
+    UDim2.fromOffset(255, 31), Enum.Font.Gotham, 11, COL.white)
+statusLabel.TextWrapped = true
+statusLabel.TextYAlignment = Enum.TextYAlignment.Top
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+
+local toggle = createButton(frame, "AutoTaser", "\231\148\181\229\135\187  /  OFF",
+    UDim2.fromOffset(15, 155), UDim2.fromOffset(166, 42), COL.card2)
+stroke(toggle, COL.stroke, 1, 0.40)
+local mode = createButton(frame, "Mode", "\226\154\161 \231\158\172\231\167\187",
+    UDim2.fromOffset(188, 155), UDim2.fromOffset(107, 42), COL.card2)
+stroke(mode, COL.purple, 1, 0.47)
+
+local footer = label(frame, "VX \232\129\148\229\138\168  \226\128\162  \228\187\133\232\190\133\229\138\169\232\176\131\231\148\168\231\148\181\229\135\187\230\158\170", UDim2.fromOffset(16, 202),
+    UDim2.fromOffset(275, 16), Enum.Font.Gotham, 10, COL.muted)
+footer.TextTransparency = 0.07
+
+-- A tiny draggable launcher which is still available while the panel is hidden.
+local mini = createButton(gui, "MiniMo", "\229\162\168", frame.Position,
+    UDim2.fromOffset(53, 53), COL.panel)
+mini.Font = Enum.Font.GothamBold
+mini.TextSize = 27
+mini.TextColor3 = COL.cyan
+mini.ZIndex = 20
+mini.Visible = false
+local miniCorner = mini:FindFirstChildOfClass("UICorner")
+if miniCorner then miniCorner.CornerRadius = UDim.new(0, 14) end
+local miniBorder = stroke(mini, COL.cyan, 1.9, 0.10)
+local miniDot = Instance.new("Frame")
+miniDot.Size = UDim2.fromOffset(7, 7)
+miniDot.Position = UDim2.fromOffset(40, 6)
+miniDot.BackgroundColor3 = COL.muted
+miniDot.BorderSizePixel = 0
+miniDot.ZIndex = 21
+miniDot.Parent = mini
+corner(miniDot, 7)
+
+local function paintMini()
+    miniBorder.Color = app.enabled and COL.green or COL.cyan
+    miniDot.BackgroundColor3 = app.enabled and COL.green or COL.muted
+    mini.TextColor3 = app.enabled and COL.green or COL.cyan
+    dot.BackgroundColor3 = app.enabled and COL.green or COL.muted
+end
+local function syncShadow()
+    shadow.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset + 4,
+        frame.Position.Y.Scale, frame.Position.Y.Offset + 5)
+end
+syncShadow()
+local function clampPosition(pos, width, height)
+    local camera = workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize or Vector2.new(800, 450)
+    local x = math.clamp(pos.X.Offset, 6, math.max(6, viewport.X - width - 6))
+    local y = math.clamp(pos.Y.Offset, 6, math.max(6, viewport.Y - height - 6))
+    return UDim2.fromOffset(x, y)
+end
 local function collapsePanel()
     if not app.active then return end
     mini.Position = frame.Position
     paintMini()
     mini.Visible = true
     frame.Visible = false
+    shadow.Visible = false
 end
-
 local function expandPanel()
     if not app.active then return end
-    frame.Position = mini.Position
+    frame.Position = clampPosition(mini.Position, 310, 226)
+    syncShadow()
     frame.Visible = true
+    shadow.Visible = true
     mini.Visible = false
 end
 
-local function button(text, x, width)
-    local b = Instance.new("TextButton")
-    b.Position = UDim2.fromOffset(x, 35)
-    b.Size = UDim2.fromOffset(width, 31)
-    b.Text = text
-    b.TextSize = 12
-    b.Font = Enum.Font.GothamBold
-    b.TextColor3 = Color3.new(1,1,1)
-    b.BackgroundColor3 = Color3.fromRGB(64,68,85)
-    b.Parent = frame
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 6)
-    return b
+local function paintControls()
+    toggle.Text = app.enabled and "\231\148\181\229\135\187  /  ON" or "\231\148\181\229\135\187  /  OFF"
+    tint(toggle, app.enabled and Color3.fromRGB(24, 106, 93) or COL.card2)
+    mode.Text = app.tpOnly and "\231\158\172\231\167\187\230\168\161\229\188\143" or "\233\153\132\232\191\145\230\168\161\229\188\143"
+    dot.BackgroundColor3 = app.enabled and COL.green or COL.muted
+    paintMini()
 end
-local toggle = button("\231\148\181\229\135\187\239\188\154\229\133\179\233\151\173", 8, 91)
-local mode = button("\230\168\161\229\188\143\239\188\154\231\158\172\231\167\187", 105, 94)
-local close = button("\229\133\179\233\151\173\232\132\154\230\156\172", 205, 61)
-
-local statusLabel = Instance.new("TextLabel")
-statusLabel.Position = UDim2.fromOffset(8, 72)
-statusLabel.Size = UDim2.fromOffset(257, 59)
-statusLabel.BackgroundTransparency = 1
-statusLabel.TextWrapped = true
-statusLabel.TextXAlignment = Enum.TextXAlignment.Left
-statusLabel.TextYAlignment = Enum.TextYAlignment.Top
-statusLabel.TextSize = 12
-statusLabel.Font = Enum.Font.Gotham
-statusLabel.TextColor3 = Color3.fromRGB(200, 215, 228)
-statusLabel.Text = app.status
-statusLabel.Parent = frame
+paintControls()
 
 connections[#connections+1] = toggle.MouseButton1Click:Connect(function()
     app.enabled = not app.enabled
-    toggle.Text = app.enabled and "\231\148\181\229\135\187\239\188\154\229\188\128\229\144\175" or "\231\148\181\229\135\187\239\188\154\229\133\179\233\151\173"
-    toggle.BackgroundColor3 = app.enabled and Color3.fromRGB(30, 133, 86) or Color3.fromRGB(125, 53, 53)
-    app.status = app.enabled and "\230\173\163\229\156\168\231\155\145\229\144\172\032\086\088\032\230\139\166\230\136\170\046\046\046" or "\229\183\178\230\154\130\229\129\156"
-    paintMini()
+    app.status = app.enabled and "\230\173\163\229\156\168\231\155\145\229\144\172 VX \230\139\166\230\136\170..." or "\229\183\178\230\154\130\229\129\156"
+    paintControls()
 end)
 connections[#connections+1] = mode.MouseButton1Click:Connect(function()
     app.tpOnly = not app.tpOnly
-    mode.Text = app.tpOnly and "\230\168\161\229\188\143\239\188\154\231\158\172\231\167\187" or "\230\168\161\229\188\143\239\188\154\233\153\132\232\191\145"
-    app.status = app.tpOnly and "\231\158\172\231\167\187\230\168\161\229\188\143\239\188\154\230\163\128\230\181\139\231\158\172\231\167\187\229\144\142\230\137\141\229\176\157\232\175\149\231\148\181\229\135\187" or "\233\153\132\232\191\145\230\168\161\229\188\143\239\188\154\230\163\128\230\181\139\233\157\160\232\191\145\231\154\132\230\140\129\232\155\139\231\142\169\229\174\182"
+    app.status = app.tpOnly and "\228\187\133\229\156\168 VX \231\158\172\231\167\187\229\144\142\230\163\128\230\181\139\230\140\129\232\155\139\231\142\169\229\174\182" or "\233\153\132\232\191\145\230\140\129\232\155\139\231\142\169\229\174\182\232\191\155\229\133\165\232\140\131\229\155\180\229\141\179\229\176\157\232\175\149"
+    paintControls()
 end)
-
 function app.Stop()
     app.active = false
     app.enabled = false
-    for _, c in ipairs(connections) do pcall(function() c:Disconnect() end) end
+    for _, c in ipairs(connections) do
+        pcall(function() c:Disconnect() end)
+    end
     pcall(function() gui:Destroy() end)
     if env.MoHengVXGun == app then env.MoHengVXGun = nil end
 end
 connections[#connections+1] = close.MouseButton1Click:Connect(app.Stop)
-
 connections[#connections+1] = shrink.MouseButton1Click:Connect(collapsePanel)
--- Allow dragging the mini icon, but distinguish a drag from a tap to reopen.
+
+-- Keep iOS touch drag and separate moving from tapping the collapsed icon.
 local miniDragging, miniDragInput, miniStartInput, miniStartFrame = false, nil, nil, nil
 local miniMoved = false
 connections[#connections+1] = mini.InputBegan:Connect(function(input)
@@ -358,8 +507,9 @@ connections[#connections+1] = UserInputService.InputChanged:Connect(function(inp
         local delta = input.Position - miniStartInput
         if delta.Magnitude > 9 then miniMoved = true end
         if miniMoved then
-            mini.Position = UDim2.new(miniStartFrame.X.Scale, miniStartFrame.X.Offset + delta.X,
-                miniStartFrame.Y.Scale, miniStartFrame.Y.Offset + delta.Y)
+            mini.Position = clampPosition(UDim2.new(miniStartFrame.X.Scale,
+                miniStartFrame.X.Offset + delta.X, miniStartFrame.Y.Scale,
+                miniStartFrame.Y.Offset + delta.Y), 53, 53)
         end
     end
 end)
@@ -367,8 +517,13 @@ connections[#connections+1] = UserInputService.InputEnded:Connect(function(input
     if input == miniDragInput then miniDragging = false end
 end)
 
+-- Header drag zone, with minimize/close buttons left unobstructed.
+local dragZone = createButton(frame, "DragHeader", "",
+    UDim2.fromOffset(10, 9), UDim2.fromOffset(222, 58), COL.panel)
+dragZone.BackgroundTransparency = 1
+dragZone.ZIndex = 7
 local dragging, dragInput, startInput, startFrame = false, nil, nil, nil
-connections[#connections+1] = title.InputBegan:Connect(function(input)
+connections[#connections+1] = dragZone.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
         dragging, dragInput = true, input
@@ -378,8 +533,10 @@ end)
 connections[#connections+1] = UserInputService.InputChanged:Connect(function(input)
     if dragging and (input == dragInput or input.UserInputType == Enum.UserInputType.MouseMovement) then
         local delta = input.Position - startInput
-        frame.Position = UDim2.new(startFrame.X.Scale, startFrame.X.Offset + delta.X,
-            startFrame.Y.Scale, startFrame.Y.Offset + delta.Y)
+        frame.Position = clampPosition(UDim2.new(startFrame.X.Scale,
+            startFrame.X.Offset + delta.X, startFrame.Y.Scale,
+            startFrame.Y.Offset + delta.Y), 310, 226)
+        syncShadow()
     end
 end)
 connections[#connections+1] = UserInputService.InputEnded:Connect(function(input)
@@ -441,4 +598,4 @@ task.spawn(function()
     end
 end)
 
-print("[MoHeng VX v1.5] loaded: VX teleports and steals; this addon only tries Alien Gun activation")
+print("[MoHeng VX v1.6] loaded: VX teleports and steals; this addon only tries Alien Gun activation")
