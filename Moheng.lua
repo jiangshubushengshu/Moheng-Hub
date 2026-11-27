@@ -1,4 +1,4 @@
--- MoHeng VX Alien Gun Assist v1.6 (ASCII source, Chinese UI, compact mode, experimental)
+-- MoHeng VX Alien Gun Assist v1.7 (ASCII source, Chinese UI, violet active theme, experimental)
 -- Steal An Egg | run alongside Venyx/VX | Delta iOS
 -- VX alone controls teleport/intercept/steal. This ONLY activates your real Alien Gun.
 -- No Venyx private integration: TP mode uses movement to infer an interception.
@@ -200,7 +200,7 @@ local function fireOnce(target)
     app.firing = false
 end
 
--- MoHeng v1.6 visual refresh. This replaces ONLY the overlay, not the steal/shot logic.
+-- MoHeng v1.7 visual palette. This replaces ONLY the overlay, not the steal/shot logic.
 -- All Chinese UI text below is converted to ASCII-safe byte escapes when saved.
 local TweenService = game:GetService("TweenService")
 local gui = Instance.new("ScreenGui")
@@ -226,7 +226,8 @@ local COL = {
     muted = Color3.fromRGB(157, 177, 200),
     cyan = Color3.fromRGB(64, 224, 242),
     purple = Color3.fromRGB(162, 108, 255),
-    green = Color3.fromRGB(65, 228, 166),
+    active = Color3.fromRGB(141, 107, 255), -- violet, replaces neon green
+    activeBg = Color3.fromRGB(60, 42, 114), -- subtle violet button on
     red = Color3.fromRGB(238, 111, 130),
 }
 local function corner(obj, radius)
@@ -339,7 +340,7 @@ emblemText.TextXAlignment = Enum.TextXAlignment.Center
 
 label(frame, "MOHENG  /  VX", UDim2.fromOffset(70, 18),
     UDim2.fromOffset(158, 19), Enum.Font.GothamBold, 16, COL.white)
-label(frame, "ALIEN GUN  \226\128\162  V1.6", UDim2.fromOffset(70, 39),
+label(frame, "ALIEN GUN  \226\128\162  V1.7", UDim2.fromOffset(70, 39),
     UDim2.fromOffset(158, 16), Enum.Font.Gotham, 10, COL.muted)
 
 local shrink = createButton(frame, "Minimize", "\226\136\146",
@@ -418,10 +419,10 @@ miniDot.Parent = mini
 corner(miniDot, 7)
 
 local function paintMini()
-    miniBorder.Color = app.enabled and COL.green or COL.cyan
-    miniDot.BackgroundColor3 = app.enabled and COL.green or COL.muted
-    mini.TextColor3 = app.enabled and COL.green or COL.cyan
-    dot.BackgroundColor3 = app.enabled and COL.green or COL.muted
+    miniBorder.Color = app.enabled and COL.active or COL.cyan
+    miniDot.BackgroundColor3 = app.enabled and COL.active or COL.muted
+    mini.TextColor3 = app.enabled and COL.active or COL.cyan
+    dot.BackgroundColor3 = app.enabled and COL.active or COL.muted
 end
 local function syncShadow()
     shadow.Position = UDim2.new(frame.Position.X.Scale, frame.Position.X.Offset + 4,
@@ -454,9 +455,9 @@ end
 
 local function paintControls()
     toggle.Text = app.enabled and "\231\148\181\229\135\187  /  ON" or "\231\148\181\229\135\187  /  OFF"
-    tint(toggle, app.enabled and Color3.fromRGB(24, 106, 93) or COL.card2)
+    tint(toggle, app.enabled and COL.activeBg or COL.card2)
     mode.Text = app.tpOnly and "\231\158\172\231\167\187\230\168\161\229\188\143" or "\233\153\132\232\191\145\230\168\161\229\188\143"
-    dot.BackgroundColor3 = app.enabled and COL.green or COL.muted
+    dot.BackgroundColor3 = app.enabled and COL.active or COL.muted
     paintMini()
 end
 paintControls()
